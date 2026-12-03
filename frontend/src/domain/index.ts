@@ -12,12 +12,16 @@ import * as draft from './draft'
 import * as sync_queue from './sync_queue'
 import * as equipment from './equipment'
 import * as task_assign from './task_assign'
+import * as equipment_handover from './equipment_handover'
+import * as instrument_reading from './instrument_reading'
+import * as calibration_acceptance from './calibration_acceptance'
 import * as marker from './marker'
 import * as photo_album from './photo_album'
 import * as report from './report'
 import * as offline_cache from './offline_cache'
+import type { DomainModule } from '@/data/types'
 
-const DOMAINS = {
+const DOMAINS: Record<string, DomainModule> = {
   plot,
   inspection,
   pest,
@@ -32,14 +36,17 @@ const DOMAINS = {
   sync_queue,
   equipment,
   task_assign,
+  equipment_handover,
+  instrument_reading,
+  calibration_acceptance,
   marker,
   photo_album,
   report,
   offline_cache,
 }
 
-export function domainFor(key: string) {
-  const domain = DOMAINS[key as keyof typeof DOMAINS]
+export function domainFor(key: string): DomainModule {
+  const domain = DOMAINS[key]
   if (!domain) throw new Error(`没有登记名为 ${key} 的本地领域模块`)
   return domain
 }

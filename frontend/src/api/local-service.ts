@@ -31,11 +31,16 @@ export function listEntries(key: string, filters: Record<string, string> = {}): 
 
 export function createEntry(key: string, values: Record<string, string>): ActionResult {
   const meta = moduleMeta(key)
-  const missing = domainFor(key).validate(values)
+  const domain = domainFor(key)
+  const rows = listRows(key)
+  const missing = domain.validate(values)
   if (missing.length) {
     return { ok: false, message: `缺少必填字段：${missing.join('、')}` }
   }
-  const rows = listRows(key)
+  const guarded = domain.guardCreate?.(values, rows)
+  if (guarded) {
+    return guarded
+  }
   const id = Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1
   const entry: EntryRow = {
     id,
@@ -50,7 +55,8 @@ export function createEntry(key: string, values: Record<string, string>): Action
 
 export function runAction(key: string, id: number, action: string): ActionResult {
   const meta = moduleMeta(key)
-  const target = domainFor(key).actionTarget(action)
+  const domain = domainFor(key)
+  const target = domain.actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
   }
@@ -66,17 +72,26 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
+  const guarded = domain.guardAction?.(rows, index, action)
+  if (guarded) {
+    return guarded
+  }
+  const keepStatus = meta.keepStatusActions?.includes(action) ?? false
   const lastStatus = meta.statuses[meta.statuses.length - 1]
+  const doneStatuses = meta.doneStatuses ?? (meta.statuses.includes('已确认') ? ['已确认'] : [])
   const updated: EntryRow = {
     ...rows[index],
-    status: target,
-    pending: target !== lastStatus && target !== '已确认',
+    status: keepStatus ? rows[index].status : target,
+    pending: keepStatus
+      ? rows[index].pending
+      : !doneStatuses.includes(target) && target !== lastStatus,
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
   }
   const next = [...rows]
   next[index] = updated
   saveRows(key, next)
-  return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
+  domain.afterAction?.(updated, action)
+  return { ok: true, message: `${meta.entity}已${action}，当前状态「${updated.status}」` }
 }
 
 export function resetModule(key: string): PageResult {
